@@ -24,44 +24,6 @@ structured lattice matrices, or algebraic parameter sets mandated by modern NIST
 
 ---
 
-## Architecture
-
-The system operates across three distinct structural tiers: input isolation, cryptographic core processing,
-and serialized output verification.
-
-```text
-┌────────────────────────────────────────────────────────┐
-│               Consumer / Application Layer             │
-└───────────────────────────┬────────────────────────────┘
-                            │ (Request / Data Input)
-                            ▼
-┌────────────────────────────────────────────────────────┐
-│           Input Normalization & Bounds Check           │
-│  ┌───────────────────────┐   ┌──────────────────────┐  │
-│  │ Memory Range Asserts  │   │ Strict Type Enforcer │  │
-│  └───────────────────────┘   └──────────────────────┘  │
-└───────────────────────────┬────────────────────────────┘
-                            │ (Validated Parameters)
-                            ▼
-┌────────────────────────────────────────────────────────┐
-│            Core Processing & Transform Engine          │
-│  ┌──────────────────────────────────────────────────┐  │
-│  │ High-Assurance Computational Core                │  │
-│  │ (Constant-Time Operations, Zero-Allocation Buff) │  │
-│  └──────────────────────────────────────────────────┘  │
-└───────────────────────────┬────────────────────────────┘
-                            │ (Verified Output Payload)
-                            ▼
-┌────────────────────────────────────────────────────────┐
-│               Output & Serialization Layer             │
-└────────────────────────────────────────────────────────┘
-```
-
-The isolation boundaries ensure sensitive cryptographic buffers are tightly scoped and cleaned immediately
-upon execution completion.
-
----
-
 ## Installation
 
 Install the release package from PyPI or via direct Git reference:
@@ -111,6 +73,59 @@ Run directly from the terminal:
 
 ```bash
 python -m pqblocks_qse_sdk --help
+```
+
+---
+
+## Architecture
+
+```mermaid
+flowchart TD
+    Entry["Public API (__init__.py) / CLI (__main__.py)"] --> KEM["kem.py (keypair, encapsulate, decapsulate)"]
+    Entry --> Sign["sign.py (sign, verify, signature keypair)"]
+    Entry --> Corpus["corpus.py & determinism.py (corpus_generate, SplitMix64)"]
+    Entry --> Harden["harden.py (harden_check_unsafe_api, UnsafeAPIDetector AST)"]
+    Entry --> Matrix["matrix.py & meta.py (matrix_status, status)"]
+
+    KEM -->|"Dispatches ml-dsa-* / slh-dsa-* keypair()"| Sign
+    KEM -->|"Length & type guards (QSEKemError)"| Sizes["sizes.py (_KEM_SIZES, _DSA_SIZES, _SLHDSASIZES)"]
+    Sign -->|"Length & type guards (QSESignError)"| Sizes
+    KEM --> PQCryptoKEM["pqcrypto.kem (ml_kem_512 / 768 / 1024)"]
+    Sign --> PQCryptoSig["pqcrypto.sign (ml_dsa_* / slh_dsa_*)"]
+    Corpus -->|"SHA-256 derive_seed + SplitMix64"| VectorDir["Cross-Language Corpus (seed.bin, pk.bin, ct.bin, sig.bin)"]
+    Matrix -->|"Computes SHA-256 over QSE_CORPUS_DIR"| VectorDir
+```
+
+```mermaid
+sequenceDiagram
+    participant App as "Application / __main__.py"
+    participant KEM as "kem.py (Unified Entry)"
+    participant Sign as "sign.py (FIPS 204/205)"
+    participant Sizes as "sizes.py & pqcrypto"
+
+    App->>KEM: "keypair('ml-kem-768')"
+    KEM->>Sizes: "Validate algorithm in _SIZES -> pqcrypto.kem.ml_kem_768.keygen()"
+    Sizes-->>App: "(pk [1184B], sk [2400B])"
+
+    App->>KEM: "encapsulate(pk, 'ml-kem-768')"
+    KEM->>Sizes: "_validate_bytes('pk', pk, 1184) -> ml_kem_768.encrypt(pk)"
+    Sizes-->>App: "(ct [1088B], ss_sender [32B])"
+
+    App->>KEM: "decapsulate(sk, ct, 'ml-kem-768')"
+    KEM->>Sizes: "_validate_bytes('sk', sk, 2400) & _validate_bytes('ct', ct, 1088)"
+    Sizes-->>App: "ss_receiver (32B, implicit rejection on invalid ct)"
+
+    App->>KEM: "keypair('ml-dsa-65')"
+    KEM->>Sign: "Delegate signature algorithm to sign.keypair('ml-dsa-65')"
+    Sign->>Sizes: "pqcrypto.sign.ml_dsa_65.keygen()"
+    Sizes-->>App: "(pk_sig [1952B], sk_sig [4032B])"
+
+    App->>Sign: "verify(pk_sig, sig, message, 'ml-dsa-65')"
+    alt "Mismatched length or invalid signature"
+        Sign-->>App: "Return False (no exception on verification failure)"
+    else "Valid ML-DSA-65 signature"
+        Sign-->>App: "Return True"
+    end
 ```
 
 ---
