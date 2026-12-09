@@ -1,5 +1,8 @@
 # pqblocks-qse-sdk
 
+[![PyPI version](https://img.shields.io/pypi/v/pqblocks-qse-sdk.svg)](https://pypi.org/project/pqblocks-qse-sdk/)
+[![Docs](https://img.shields.io/badge/docs-pqblocks.github.io-059669.svg)](https://pqblocks.github.io/packages/qse-sdk/)
+
 Post-quantum cryptography SDK for ML-KEM, ML-DSA, and SLH-DSA (FIPS 203/204/205)
 
 Part of the **PQBlocks** suite of post-quantum cryptography tools and high-assurance protocol adapters.
@@ -66,6 +69,8 @@ Install the release package from PyPI or via direct Git reference:
 ```bash
 pip install pqblocks-qse-sdk
 ```
+
+Package & documentation: [PyPI (`pqblocks-qse-sdk`)](https://pypi.org/project/pqblocks-qse-sdk/) · [PQBlocks Docs](https://pqblocks.github.io/packages/qse-sdk/)
 
 Or install directly from the source repository:
 
